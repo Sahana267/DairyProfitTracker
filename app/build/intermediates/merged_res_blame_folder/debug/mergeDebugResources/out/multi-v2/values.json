@@ -1,0 +1,62 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.dairyfarm.profittracker.app-mergeDebugResources-2:/values/values.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\User\\OneDrive\\Desktop\\anu san\\app\\src\\main\\res\\values\\styles.xml",
+                    "from": {
+                        "startLines": "1",
+                        "startColumns": "4",
+                        "startOffsets": "16",
+                        "endLines": "7",
+                        "endColumns": "12",
+                        "endOffsets": "426"
+                    },
+                    "to": {
+                        "startLines": "6",
+                        "startColumns": "4",
+                        "startOffsets": "245",
+                        "endLines": "12",
+                        "endColumns": "12",
+                        "endOffsets": "655"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\User\\OneDrive\\Desktop\\anu san\\app\\src\\main\\res\\values\\strings.xml",
+                    "from": {
+                        "startLines": "1",
+                        "startColumns": "4",
+                        "startOffsets": "16",
+                        "endColumns": "57",
+                        "endOffsets": "69"
+                    },
+                    "to": {
+                        "startLines": "5",
+                        "startColumns": "4",
+                        "startOffsets": "187",
+                        "endColumns": "57",
+                        "endOffsets": "240"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\User\\OneDrive\\Desktop\\anu san\\app\\src\\main\\res\\values\\colors.xml",
+                    "from": {
+                        "startLines": "1,2,3",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "16,62,106",
+                        "endColumns": "45,43,41",
+                        "endOffsets": "57,101,143"
+                    },
+                    "to": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,101,145",
+                        "endColumns": "45,43,41",
+                        "endOffsets": "96,140,182"
+                    }
+                }
+            ]
+        }
+    ]
+}

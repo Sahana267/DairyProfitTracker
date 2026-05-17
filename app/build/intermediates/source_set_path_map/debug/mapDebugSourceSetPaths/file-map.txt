@@ -1,0 +1,7 @@
+com.dairyfarm.profittracker.app-pngs-0 C:\Users\User\OneDrive\Desktop\anu san\app\build\generated\res\pngs\debug
+com.dairyfarm.profittracker.app-resValues-1 C:\Users\User\OneDrive\Desktop\anu san\app\build\generated\res\resValues\debug
+com.dairyfarm.profittracker.app-packageDebugResources-2 C:\Users\User\OneDrive\Desktop\anu san\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.dairyfarm.profittracker.app-packageDebugResources-3 C:\Users\User\OneDrive\Desktop\anu san\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.dairyfarm.profittracker.app-debug-4 C:\Users\User\OneDrive\Desktop\anu san\app\build\intermediates\merged_res\debug\mergeDebugResources
+com.dairyfarm.profittracker.app-debug-5 C:\Users\User\OneDrive\Desktop\anu san\app\src\debug\res
+com.dairyfarm.profittracker.app-main-6 C:\Users\User\OneDrive\Desktop\anu san\app\src\main\res

@@ -1,0 +1,6 @@
+com.dairyfarm.profittracker:string/app_name = 0x7f030000
+com.dairyfarm.profittracker:drawable/ic_launcher = 0x7f020000
+com.dairyfarm.profittracker:style/AppTheme = 0x7f040000
+com.dairyfarm.profittracker:color/surface = 0x7f010002
+com.dairyfarm.profittracker:color/brand_ink = 0x7f010001
+com.dairyfarm.profittracker:color/brand_green = 0x7f010000

@@ -1,0 +1,1917 @@
+# DAIRY MANAGEMENT APP - STANDARD OPERATING PROCEDURES (SOP)
+
+## Table of Contents
+1. [System Overview](#system-overview)
+2. [User Roles & Access](#user-roles--access)
+3. [Pre-Launch Setup](#pre-launch-setup)
+4. [Screen-by-Screen Operations](#screen-by-screen-operations)
+5. [Data Management Procedures](#data-management-procedures)
+6. [Alert & Notification System](#alert--notification-system)
+7. [Troubleshooting Guide](#troubleshooting-guide)
+8. [Maintenance & Updates](#maintenance--updates)
+
+---
+
+## SYSTEM OVERVIEW
+
+### Application Purpose
+The Dairy Management App is designed to help small-scale dairy farmers efficiently track:
+- Cattle health & vaccinations
+- Daily milk yield per animal
+- Production analytics & trends
+- Herd inventory management
+
+### Technical Stack
+- **Platform:** Android (Minimum API Level 24)
+- **Architecture:** MVVM (Model-View-ViewModel)
+- **Database:** Room (SQLite)
+- **UI Framework:** Android Material Design 3
+- **Navigation:** Bottom Navigation + Fragment-based Navigation
+- **Charts:** MPAndroidChart or Compose Charts
+- **Authentication:** Firebase or Local SharedPreferences
+- **Notifications:** Firebase Cloud Messaging (FCM) + Local Notifications
+
+### System Requirements
+- Android Device: Version 7.0+
+- Storage: Minimum 50MB free space
+- RAM: 2GB minimum
+- Internet: Not required (Offline-first design)
+- Permissions: Camera (for cow photos), File storage, Notifications
+
+---
+
+## USER ROLES & ACCESS
+
+### Role: Farmer (Primary User)
+**Access Level:** Full
+- Register & manage cattle
+- Log daily milk yield
+- View personal analytics
+- Manage health alerts
+- View vaccination schedules
+
+### Role: Farm Manager (Optional Future)
+**Access Level:** Admin
+- Oversee multiple farmers
+- Generate reports
+- Manage alerts
+- Export data
+
+### Role: Veterinary Officer (Optional Future)
+**Access Level:** Read-only + Alert Management
+- View herd health data
+- Mark vaccinations as complete
+
+---
+
+## PRE-LAUNCH SETUP
+
+### Step 1: First-Time Installation
+1. Download app from Play Store or sideload APK
+2. Grant permissions:
+   - Camera (for cow photos)
+   - File storage
+   - Notifications
+3. App automatically creates local database (Room)
+
+### Step 2: Initial Login/Registration
+**Procedure:**
+- User opens app → Login Screen appears
+- First-time users tap "Create Account" (if enabled)
+- Enter email/username and password
+- Password must be 8+ characters with uppercase & number
+- Tap "Register" → Account created in local database
+- Auto-login to Dashboard
+
+**Data Stored Locally:**
+```
+SharedPreferences:
+- username
+- email_hash
+- last_login_timestamp
+```
+
+### Step 3: Database Initialization
+**Automatic on First Launch:**
+```
+Room Database Tables Created:
+├── Cattle (ear_tag_id, name, age, breed, photo_url, created_date)
+├── MilkYield (cattle_id, date, morning_yield, evening_yield)
+├── Health (cattle_id, vaccination_date, vaccine_type, next_due_date)
+├── Alerts (cattle_id, alert_type, alert_date, status)
+└── User (user_id, username, password_hash, created_date)
+```
+
+---
+
+## SCREEN-BY-SCREEN OPERATIONS
+
+### SCREEN 1: PROFESSIONAL LOGIN
+
+**File Location:** `LoginActivity.kt` or `LoginFragment.kt`
+
+**UI Components:**
+```
+┌─────────────────────────────────────┐
+│           [COW LOGO]                │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ Username/Email           │     │
+│   └──────────────────────────┘     │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ Password                 │     │
+│   └──────────────────────────┘     │
+│                                     │
+│      [LOGIN BUTTON - BLUE]         │
+│                                     │
+│   Forgot Password? | Sign Up       │
+└─────────────────────────────────────┘
+```
+
+**SOP: Login Process**
+
+**Step 1: Credential Entry**
+```
+User Action: Opens app
+System Action: Displays LoginActivity
+User Input: 
+  - Username field: min 3 characters, alphanumeric
+  - Password field: min 8 characters, hidden text
+Validation:
+  ✓ Username not empty
+  ✓ Password not empty
+  ✓ Valid email format (if email used)
+```
+
+**Step 2: Authentication**
+```
+Code Logic (Pseudo):
+if (username.isEmpty() || password.isEmpty()) {
+    showError("All fields required")
+    return
+}
+
+val savedHash = SharedPreferences.get("password_hash_$username")
+val enteredHash = SHA256(password)
+
+if (enteredHash == savedHash) {
+    saveLoginSession(username, timestamp)
+    navigateTo(DashboardActivity)
+} else {
+    showError("Invalid credentials")
+    logAttempt(username, timestamp) // Track failed logins
+}
+```
+
+**Step 3: Session Management**
+```
+SharedPreferences stored:
+- current_user = username
+- session_token = UUID.randomUUID()
+- last_login = System.currentTimeMillis()
+- login_attempts = 0 (reset)
+```
+
+**Step 4: Security Features**
+```
+✓ Failed login attempt limit: 5 attempts
+✓ Lock duration after 5 failures: 15 minutes
+✓ Password hash: SHA-256 + Salt
+✓ Session timeout: 24 hours
+✓ All credentials stored encrypted in SharedPreferences
+```
+
+**Error Handling:**
+```
+Error Type          | Message                  | Action
+─────────────────────────────────────────────────────────
+Empty fields        | "Fill all fields"        | Highlight field
+Invalid password    | "Wrong credentials"      | Clear password
+Account locked      | "Try after 15 mins"      | Show timer
+Database error      | "Connection failed"      | Retry button
+```
+
+---
+
+### SCREEN 2: FARMER'S DASHBOARD (HOME)
+
+**File Location:** `DashboardFragment.kt`
+
+**UI Layout:**
+```
+┌─────────────────────────────────────┐
+│  👤 Welcome, John Farmer             │ (Header)
+│─────────────────────────────────────│
+│  🔴 VACCINATION ALERT CARD          │
+│  ├─ Cow ID: TAG-001                 │
+│  ├─ Alert: Rabies due on 15-Dec     │
+│  └─ [VIEW DETAILS]                  │
+│─────────────────────────────────────│
+│  CATTLE LIST (Scrollable)           │
+│  ┌─────────────────────────────┐   │
+│  │ [COW PHOTO] TAG-001         │   │
+│  │ Breed: Holstein             │   │
+│  │ Status: ✓ Healthy           │   │
+│  │ Yesterday: 18L milk         │   │
+│  └─────────────────────────────┘   │
+│  ┌─────────────────────────────┐   │
+│  │ [COW PHOTO] TAG-002         │   │
+│  │ Breed: Jersey               │   │
+│  │ Status: ⚠ Needs Attention   │   │
+│  │ Yesterday: 16L milk         │   │
+│  └─────────────────────────────┘   │
+│─────────────────────────────────────│
+│            [+ FLOATING BTN]         │ (Add Cow)
+│─────────────────────────────────────│
+│ [HOME] [MILK] [HEALTH] [SETTINGS]   │ (Bottom Nav)
+└─────────────────────────────────────┘
+```
+
+**SOP: Dashboard Operations**
+
+**Step 1: Dashboard Load (onCreate)**
+```kotlin
+override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    // Step 1: Load user info from SharedPreferences
+    val currentUser = SharedPreferences.get("current_user")
+    welcomeTextView.text = "Welcome, ${currentUser.capitalizeWords()}"
+    
+    // Step 2: Fetch all cattle from Room DB
+    cattleViewModel.getAllCattle().observe(viewLifecycleOwner) { cattleList ->
+        // Step 3: Filter into healthy & alert categories
+        val alerts = cattleList.filter { it.hasAlert }
+        val healthy = cattleList.filter { !it.hasAlert }
+        
+        // Step 4: Display vaccination alerts
+        if (alerts.isNotEmpty()) {
+            displayAlertCard(alerts[0]) // Show latest alert
+        }
+        
+        // Step 5: Populate cattle list RecyclerView
+        cattleAdapter.submitList(cattleList)
+    }
+    
+    // Step 6: Setup FAB listener
+    addCowFAB.setOnClickListener {
+        navigateTo(CattleRegistrationFragment::class.java)
+    }
+}
+```
+
+**Step 2: Displaying Cattle Cards**
+```
+For Each Cattle Item:
+├─ Get cattle_id from Room DB
+├─ Load photo from local storage (Uri)
+├─ Display: Ear Tag ID, Breed, Age
+├─ Query latest health status from Health table
+├─ Query yesterday's milk yield from MilkYield table
+├─ Calculate status indicator:
+│  ├─ Green (Healthy): No alerts, recent vaccination
+│  └─ Red/Yellow (Alert): Vaccination due or health issue
+└─ Show last milk yield in liters
+```
+
+**Step 3: Alert Display Logic**
+```
+Vaccination Alert Trigger:
+IF (TODAY >= next_due_date) THEN
+    status = "OVERDUE"
+    color = RED
+    message = "Vaccination overdue since [X] days"
+ELSE IF (TODAY >= next_due_date - 7 days) THEN
+    status = "DUE SOON"
+    color = YELLOW
+    message = "Vaccination due on [DATE]"
+ELSE
+    status = "OK"
+    color = GREEN
+```
+
+**Step 4: Cattle Card Click Action**
+```
+User Action: Tap on cattle card
+System Action:
+  1. Extract cattle_id from clicked item
+  2. Pass cattle_id to MilkDiaryFragment via Bundle
+  3. Navigate to MilkDiaryFragment
+  4. MilkDiaryFragment loads specific cattle data
+  
+Navigation Logic:
+val bundle = Bundle().apply {
+    putString("cattle_id", cattle.earTagId)
+    putString("cattle_name", cattle.name)
+}
+findNavController().navigate(R.id.action_dashboard_to_milkDiary, bundle)
+```
+
+**Step 5: Alert Card Click Action**
+```
+User Action: Tap "VIEW DETAILS" on alert card
+System Action:
+  1. Extract cattle_id from alert
+  2. Pass to HealthFragment with health_tab_selected = true
+  3. Show vaccination schedule & upcoming dates
+  4. Allow farmer to mark vaccine as completed
+```
+
+**Step 6: FAB (Floating Action Button) - Add Cow**
+```
+User Action: Tap [+] button
+System Action:
+  1. Check if app has camera permission
+  2. If no permission: Request permission via PermissionHelper
+  3. If yes: Navigate to CattleRegistrationFragment
+  4. Pass pre-filled data if any (optional)
+  
+Navigation:
+findNavController().navigate(R.id.action_dashboard_to_cattleRegistration)
+```
+
+**Step 7: Refresh & Sync**
+```
+Automatic Triggers:
+├─ Every app open (check for new alerts)
+├─ Every 30 seconds (if app in foreground)
+└─ Every time returning from other fragments
+
+Manual Trigger:
+└─ Pull-to-refresh gesture on cattle list
+  └─ Swipe down → Refresh data from Room DB
+```
+
+**Data Refresh Code:**
+```kotlin
+private fun refreshDashboard() {
+    // Clear and reload all data
+    cattleViewModel.getAllCattle().observe(viewLifecycleOwner) { cattleList ->
+        cattleAdapter.submitList(cattleList.sortedByDescending { it.createdDate })
+        updateAlertCards()
+        updateStats() // Update total cattle count, etc.
+    }
+}
+
+// Setup pull-to-refresh
+swipeRefreshLayout.setOnRefreshListener {
+    refreshDashboard()
+    swipeRefreshLayout.isRefreshing = false
+}
+```
+
+---
+
+### SCREEN 3: CATTLE REGISTRATION (PROFILE)
+
+**File Location:** `CattleRegistrationFragment.kt`
+
+**UI Layout:**
+```
+┌─────────────────────────────────────┐
+│         ADD NEW COW                 │ (Title)
+│─────────────────────────────────────│
+│        ┌──────────────┐             │
+│        │  [PHOTO]     │             │ (Circular)
+│        │   📷         │             │ (Camera icon overlay)
+│        └──────────────┘             │
+│        [TAP TO ADD PHOTO]           │
+│─────────────────────────────────────│
+│   ┌──────────────────────────┐     │
+│   │ 🏷️  Ear Tag ID:         │     │
+│   │ [Input: e.g., TAG-001]   │     │
+│   └──────────────────────────┘     │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ 📅 Age (Years):          │     │
+│   │ [Input: 2.5]             │     │
+│   └──────────────────────────┘     │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ 🐮 Breed:                │     │
+│   │ [Dropdown: Holstein]     │     │
+│   └──────────────────────────┘     │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ 📝 Name (Optional):       │     │
+│   │ [Input: Bessie]          │     │
+│   └──────────────────────────┘     │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ 💵 Purchase Price:        │     │
+│   │ [Input: 50000]           │     │
+│   └──────────────────────────┘     │
+│                                     │
+│   ┌──────────────────────────┐     │
+│   │ 📌 Purchase Date:         │     │
+│   │ [DatePicker: 01-Dec-2023]│     │
+│   └──────────────────────────┘     │
+│─────────────────────────────────────│
+│   [SAVE PROFILE]  [CANCEL]          │
+│─────────────────────────────────────│
+```
+
+**SOP: Cattle Registration**
+
+**Step 1: Screen Initialization**
+```kotlin
+override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    // Check if editing existing cattle
+    arguments?.getString("cattle_id")?.let { cattleId ->
+        isEditMode = true
+        loadCattleData(cattleId) // Pre-fill form
+    } ?: run {
+        isEditMode = false
+        setupNewCattleForm()
+    }
+    
+    // Setup photo picker
+    photoImageView.setOnClickListener {
+        requestCameraPermission()
+    }
+    
+    // Setup breed spinner
+    setupBreedDropdown()
+    
+    // Setup date pickers
+    purchaseDateInput.setOnClickListener {
+        showDatePicker(purchaseDateInput)
+    }
+}
+```
+
+**Step 2: Photo Capture/Selection**
+```
+User Action: Tap [PHOTO] area
+System Check: Camera permission granted?
+├─ YES → Open camera/gallery chooser
+├─ NO → Request permission → Then open camera
+  
+Photo Processing:
+1. User takes/selects photo
+2. Compress image to 500KB max
+3. Save to app-specific directory:
+   /data/data/com.dairyapp/files/cattle_photos/{cattle_id}.jpg
+4. Store file path in Cattle table: photo_url
+5. Display thumbnail in ImageView
+```
+
+**Code Reference:**
+```kotlin
+private fun requestCameraPermission() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (ContextCompat.checkSelfPermission(
+            requireContext(),
+            Manifest.permission.CAMERA
+        ) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(Manifest.permission.CAMERA),
+                REQUEST_CAMERA_PERMISSION
+            )
+        } else {
+            openCameraIntent()
+        }
+    }
+}
+
+private fun openCameraIntent() {
+    val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+    startActivityForResult(intent, CAPTURE_IMAGE_REQUEST)
+}
+
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode == CAPTURE_IMAGE_REQUEST && resultCode == Activity.RESULT_OK) {
+        val bitmap = data?.getParcelableExtra<Bitmap>("data") ?: return
+        val savedFile = saveBitmapToFile(bitmap)
+        photoImageView.setImageBitmap(bitmap)
+        photoFilePath = savedFile.absolutePath
+    }
+}
+
+private fun saveBitmapToFile(bitmap: Bitmap): File {
+    val dir = File(requireContext().filesDir, "cattle_photos")
+    dir.mkdirs()
+    val file = File(dir, "${System.currentTimeMillis()}.jpg")
+    
+    val out = FileOutputStream(file)
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+    out.flush()
+    out.close()
+    
+    return file
+}
+```
+
+**Step 3: Form Input Validation**
+```
+Field              | Validation Rule              | Error Message
+────────────────────────────────────────────────────────────
+Ear Tag ID        | Not empty, unique, 3-20 chars | "Invalid Tag ID"
+Age               | 0-20, decimal allowed         | "Age must be 0-20"
+Breed             | Must select from dropdown     | "Select a breed"
+Name              | Optional, max 50 chars        | "Name too long"
+Purchase Price    | Positive number, optional     | "Invalid price"
+Purchase Date     | Valid date, not future        | "Invalid date"
+Photo             | Optional but recommended      | "Add photo"
+```
+
+**Validation Code:**
+```kotlin
+private fun validateForm(): Boolean {
+    var isValid = true
+    
+    // Ear Tag ID validation
+    val earTagId = earTagInput.text.toString().trim()
+    if (earTagId.isEmpty()) {
+        earTagInput.error = "Ear Tag ID required"
+        isValid = false
+    } else if (!earTagId.matches(Regex("^[A-Z0-9-]{3,20}$"))) {
+        earTagInput.error = "Invalid format (e.g., TAG-001)"
+        isValid = false
+    } else if (isDuplicateEarTag(earTagId) && !isEditMode) {
+        earTagInput.error = "Ear Tag already exists"
+        isValid = false
+    }
+    
+    // Age validation
+    val ageStr = ageInput.text.toString().trim()
+    if (ageStr.isEmpty()) {
+        ageInput.error = "Age required"
+        isValid = false
+    } else {
+        val age = ageStr.toDoubleOrNull() ?: -1.0
+        if (age < 0 || age > 20) {
+            ageInput.error = "Age must be 0-20 years"
+            isValid = false
+        }
+    }
+    
+    // Breed validation
+    val breed = breedSpinner.selectedItem?.toString() ?: ""
+    if (breed.isEmpty() || breed == "Select Breed") {
+        showToast("Please select a breed")
+        isValid = false
+    }
+    
+    return isValid
+}
+```
+
+**Step 4: Data Saving to Room DB**
+```kotlin
+private fun saveCattle() {
+    if (!validateForm()) return
+    
+    // Show progress dialog
+    val progressDialog = ProgressDialog(requireContext()).apply {
+        setMessage("Saving cattle profile...")
+        setCancelable(false)
+        show()
+    }
+    
+    val cattle = Cattle(
+        earTagId = earTagInput.text.toString().trim(),
+        name = nameInput.text.toString().trim().ifEmpty { "Cow-${System.currentTimeMillis()}" },
+        age = ageInput.text.toString().toDouble(),
+        breed = breedSpinner.selectedItem.toString(),
+        photoUrl = photoFilePath ?: "",
+        purchasePrice = purchasePriceInput.text.toString().toDoubleOrNull() ?: 0.0,
+        purchaseDate = purchaseDateValue,
+        createdDate = System.currentTimeMillis(),
+        status = "ACTIVE"
+    )
+    
+    // Save to Room DB on background thread
+    viewModelScope.launch(Dispatchers.IO) {
+        try {
+            if (isEditMode) {
+                cattle.id = editingCattleId // Preserve ID
+                cattleDao.updateCattle(cattle)
+            } else {
+                cattleDao.insertCattle(cattle)
+            }
+            
+            // Switch to main thread for UI updates
+            withContext(Dispatchers.Main) {
+                progressDialog.dismiss()
+                showToast("Cattle profile saved successfully!")
+                
+                // Navigate back to Dashboard
+                findNavController().navigateUp()
+                
+                // Trigger dashboard refresh via LiveData
+                cattleViewModel.refreshAllCattle()
+            }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                progressDialog.dismiss()
+                showError("Failed to save: ${e.message}")
+                Log.e("CattleRegistration", "Error saving cattle", e)
+            }
+        }
+    }
+}
+```
+
+**Step 5: Duplicate Ear Tag Check**
+```kotlin
+private fun isDuplicateEarTag(earTagId: String): Boolean {
+    val existingCattle = cattleViewModel.getCattleByEarTag(earTagId)
+    return existingCattle != null
+}
+
+// ViewModel method
+fun getCattleByEarTag(earTagId: String): Cattle? {
+    return try {
+        cattleDao.getCattleByEarTag(earTagId)
+    } catch (e: Exception) {
+        null
+    }
+}
+```
+
+**Step 6: Breed Dropdown Setup**
+```kotlin
+private fun setupBreedDropdown() {
+    val breeds = listOf(
+        "Select Breed",
+        "Holstein-Friesian",
+        "Jersey",
+        "Guernsey",
+        "Brown Swiss",
+        "Simmental",
+        "Crossbreed",
+        "Local/Desi",
+        "Others"
+    )
+    
+    val adapter = ArrayAdapter(
+        requireContext(),
+        android.R.layout.simple_spinner_dropdown_item,
+        breeds
+    )
+    breedSpinner.adapter = adapter
+    
+    // Handle selection
+    breedSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(p0: AdapterView<*>?, p1: View?, position: Int, p3: Long) {
+            selectedBreed = breeds[position]
+        }
+        override fun onNothingSelected(p0: AdapterView<*>?) {}
+    }
+}
+```
+
+**Step 7: Date Picker Implementation**
+```kotlin
+private fun showDatePicker(inputField: TextInputEditText) {
+    val calendar = Calendar.getInstance()
+    val year = calendar.get(Calendar.YEAR)
+    val month = calendar.get(Calendar.MONTH)
+    val day = calendar.get(Calendar.DAY_OF_MONTH)
+    
+    val datePickerDialog = DatePickerDialog(
+        requireContext(),
+        { _, selectedYear, selectedMonth, selectedDay ->
+            val selectedDate = Calendar.getInstance().apply {
+                set(selectedYear, selectedMonth, selectedDay)
+            }
+            
+            // Validate date is not in future
+            if (selectedDate.timeInMillis > System.currentTimeMillis()) {
+                showToast("Cannot select future date")
+                return@DatePickerDialog
+            }
+            
+            purchaseDateValue = selectedDate.timeInMillis
+            val formatted = SimpleDateFormat("dd-MMM-yyyy", Locale.getDefault())
+                .format(selectedDate.time)
+            inputField.setText(formatted)
+        },
+        year, month, day
+    )
+    
+    datePickerDialog.datePicker.maxDate = System.currentTimeMillis()
+    datePickerDialog.show()
+}
+```
+
+**Step 8: Cancel Operation**
+```kotlin
+cancelButton.setOnClickListener {
+    if (hasChanges()) {
+        showConfirmDialog(
+            "Discard changes?",
+            "You have unsaved changes. Exit anyway?",
+            onYes = { findNavController().navigateUp() }
+        )
+    } else {
+        findNavController().navigateUp()
+    }
+}
+```
+
+---
+
+### SCREEN 4: MILK DIARY (DATA ENTRY)
+
+**File Location:** `MilkDiaryFragment.kt`
+
+**UI Layout:**
+```
+┌─────────────────────────────────────┐
+│    MILK RECORD - TAG-001            │ (Cattle info header)
+│    Holstein | Age: 3.5yrs | Bessie  │
+│─────────────────────────────────────│
+│        DECEMBER 2024                │
+│   [< PREV MONTH]    [NEXT MONTH >]  │
+│                                     │
+│   S  M  T  W  T  F  S               │ (Calendar view)
+│   1  2  3  4  5  6  7               │
+│   8  9 10 11 12[13]14  ← Today      │
+│  15 16 17 18 19 20 21               │
+│  22 23 24 25 26 27 28               │
+│  29 30 31                           │
+│─────────────────────────────────────│
+│  SELECTED DATE: 13-Dec-2024         │
+│─────────────────────────────────────│
+│  ┌──────────────────────────┐      │
+│  │  🌅 MORNING YIELD (Ltrs)  │      │
+│  │  [Input: 18.5]            │      │
+│  │  Last: 18.0L on 12-Dec    │      │
+│  └──────────────────────────┘      │
+│                                     │
+│  ┌──────────────────────────┐      │
+│  │  🌆 EVENING YIELD (Ltrs)  │      │
+│  │  [Input: 16.2]            │      │
+│  │  Last: 16.5L on 12-Dec    │      │
+│  └──────────────────────────┘      │
+│                                     │
+│  Daily Total: 34.7L                │ (Auto-calculated)
+│  Monthly Avg: 33.2L                │ (From saved data)
+│─────────────────────────────────────│
+│   [SAVE ENTRY]  [DELETE]            │
+│─────────────────────────────────────│
+```
+
+**SOP: Milk Data Entry**
+
+**Step 1: Load Cattle Data**
+```kotlin
+override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    // Retrieve cattle_id from navigation arguments
+    val cattleId = arguments?.getString("cattle_id") ?: return
+    
+    // Load cattle details
+    cattleViewModel.getCattleById(cattleId).observe(viewLifecycleOwner) { cattle ->
+        // Display header
+        cattleNameTv.text = cattle.name
+        cattleInfoTv.text = "${cattle.breed} | Age: ${cattle.age}yrs"
+        
+        // Load today's milk yield (if exists)
+        loadTodaysMilkYield(cattleId)
+    }
+    
+    // Initialize calendar
+    setupCalendarView()
+    
+    // Load milk history for selected date
+    calendarView.setOnDateChangeListener { _, year, month, dayOfMonth ->
+        selectedDate = Calendar.getInstance().apply {
+            set(year, month, dayOfMonth)
+        }
+        loadMilkYieldForDate(cattleId, selectedDate)
+    }
+}
+```
+
+**Step 2: Calendar Implementation**
+```kotlin
+private fun setupCalendarView() {
+    val currentDate = Calendar.getInstance()
+    val year = currentDate.get(Calendar.YEAR)
+    val month = currentDate.get(Calendar.MONTH)
+    
+    // Setup month/year navigation
+    prevMonthBtn.setOnClickListener {
+        currentDate.add(Calendar.MONTH, -1)
+        updateCalendarDisplay(currentDate)
+    }
+    
+    nextMonthBtn.setOnClickListener {
+        currentDate.add(Calendar.MONTH, 1)
+        updateCalendarDisplay(currentDate)
+    }
+    
+    // Display current month
+    updateCalendarDisplay(currentDate)
+    
+    // Set today's date as selected by default
+    selectedDate = Calendar.getInstance()
+    updateSelectedDateDisplay()
+}
+
+private fun updateCalendarDisplay(calendar: Calendar) {
+    val monthYear = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+        .format(calendar.time)
+    monthYearTv.text = monthYear
+    
+    // Regenerate calendar grid with clickable dates
+    val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val firstDayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
+    
+    // Create grid layout dynamically
+    calendarGridLayout.removeAllViews()
+    
+    // Empty cells before 1st
+    for (i in 1 until firstDayOfWeek) {
+        calendarGridLayout.addView(createEmptyDayView())
+    }
+    
+    // Date cells
+    for (day in 1..daysInMonth) {
+        val dayView = createDayView(day, calendar)
+        dayView.setOnClickListener {
+            selectedDate = Calendar.getInstance().apply {
+                set(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), day)
+            }
+            updateSelectedDateDisplay()
+            loadMilkYieldForDate(currentCattleId, selectedDate)
+        }
+        calendarGridLayout.addView(dayView)
+    }
+}
+
+private fun createDayView(day: Int, calendar: Calendar): View {
+    val dayView = FrameLayout(requireContext()).apply {
+        layoutParams = GridLayout.LayoutParams().apply {
+            width = 0
+            height = 70
+            columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+        }
+        setBackgroundResource(android.R.drawable.dialog_frame)
+    }
+    
+    val textView = TextView(requireContext()).apply {
+        text = day.toString()
+        gravity = Gravity.CENTER
+        textSize = 16f
+        setTextColor(Color.BLACK)
+    }
+    dayView.addView(textView)
+    
+    // Highlight today
+    if (day == Calendar.getInstance().get(Calendar.DAY_OF_MONTH) &&
+        calendar.get(Calendar.MONTH) == Calendar.getInstance().get(Calendar.MONTH)) {
+        dayView.setBackgroundColor(Color.BLUE)
+        textView.setTextColor(Color.WHITE)
+    }
+    
+    return dayView
+}
+```
+
+**Step 3: Load Milk Yield Data**
+```kotlin
+private fun loadMilkYieldForDate(cattleId: String, date: Calendar) {
+    val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(date.time)
+    
+    milkViewModel.getMilkYieldByDate(cattleId, dateStr)
+        .observe(viewLifecycleOwner) { milkEntry ->
+            if (milkEntry != null) {
+                // Populate form with existing data
+                morningYieldInput.setText(milkEntry.morningYield.toString())
+                eveningYieldInput.setText(milkEntry.eveningYield.toString())
+                recordDateTv.text = "Record Date: ${dateStr}"
+                
+                // Show edit mode buttons
+                deleteEntryBtn.visibility = View.VISIBLE
+                deleteEntryBtn.setOnClickListener {
+                    deleteMilkEntry(milkEntry.id)
+                }
+            } else {
+                // Clear form for new entry
+                morningYieldInput.text?.clear()
+                eveningYieldInput.text?.clear()
+                recordDateTv.text = "New Record: ${dateStr}"
+                deleteEntryBtn.visibility = View.GONE
+            }
+            
+            // Load previous day's yield for reference
+            loadPreviousDayYield(cattleId, date)
+            updateDailyTotal()
+        }
+}
+
+private fun loadPreviousDayYield(cattleId: String, currentDate: Calendar) {
+    val previousDate = Calendar.getInstance().apply {
+        timeInMillis = currentDate.timeInMillis
+        add(Calendar.DAY_OF_MONTH, -1)
+    }
+    
+    val prevDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(previousDate.time)
+    
+    milkViewModel.getMilkYieldByDate(cattleId, prevDateStr)
+        .observe(viewLifecycleOwner) { milkEntry ->
+            if (milkEntry != null) {
+                val morningRef = "Last: ${milkEntry.morningYield}L on ${prevDateStr}"
+                val eveningRef = "Last: ${milkEntry.eveningYield}L on ${prevDateStr}"
+                morningReferenceView.text = morningRef
+                eveningReferenceView.text = eveningRef
+            }
+        }
+}
+```
+
+**Step 4: Input Validation & Real-time Calculations**
+```kotlin
+private fun setupInputListeners() {
+    morningYieldInput.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            updateDailyTotal()
+        }
+        override fun afterTextChanged(s: Editable?) {}
+    })
+    
+    eveningYieldInput.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            updateDailyTotal()
+        }
+        override fun afterTextChanged(s: Editable?) {}
+    })
+}
+
+private fun updateDailyTotal() {
+    val morning = morningYieldInput.text.toString().toDoubleOrNull() ?: 0.0
+    val evening = eveningYieldInput.text.toString().toDoubleOrNull() ?: 0.0
+    val total = morning + evening
+    
+    dailyTotalTv.text = "Daily Total: $total L"
+    dailyTotalTv.setTextColor(getColorByYield(total))
+}
+
+private fun getColorByYield(yield: Double): Int {
+    return when {
+        yield > 35 -> Color.GREEN // Excellent
+        yield > 25 -> Color.parseColor("#FFA500") // Good
+        else -> Color.RED // Low
+    }
+}
+```
+
+**Step 5: Validation Rules**
+```
+Field           | Validation                          | Error
+────────────────────────────────────────────────────────────
+Morning Yield   | 0-50 liters, decimal allowed        | "Invalid value"
+Evening Yield   | 0-50 liters, decimal allowed        | "Invalid value"
+Date            | Today or past, not future           | "Invalid date"
+─────────────────────────────────────────────────────────────
+
+Edge Cases:
+├─ Zero yield allowed (sick cow)
+├─ Abnormally high yield (>40L) → Warning but allowed
+└─ Missing field → Show error
+```
+
+**Validation Code:**
+```kotlin
+private fun validateMilkEntry(): Boolean {
+    var isValid = true
+    
+    val morning = morningYieldInput.text.toString().trim()
+    val evening = eveningYieldInput.text.toString().trim()
+    
+    if (morning.isEmpty() && evening.isEmpty()) {
+        showToast("Enter at least one yield value")
+        return false
+    }
+    
+    if (morning.isNotEmpty()) {
+        val morningVal = morning.toDoubleOrNull() ?: -1.0
+        if (morningVal < 0 || morningVal > 50) {
+            morningYieldInput.error = "Must be 0-50 liters"
+            isValid = false
+        }
+    }
+    
+    if (evening.isNotEmpty()) {
+        val eveningVal = evening.toDoubleOrNull() ?: -1.0
+        if (eveningVal < 0 || eveningVal > 50) {
+            eveningYieldInput.error = "Must be 0-50 liters"
+            isValid = false
+        }
+    }
+    
+    return isValid
+}
+```
+
+**Step 6: Save Milk Entry**
+```kotlin
+fun saveMilkEntry() {
+    if (!validateMilkEntry()) return
+    
+    val morning = morningYieldInput.text.toString().toDoubleOrNull() ?: 0.0
+    val evening = eveningYieldInput.text.toString().toDoubleOrNull() ?: 0.0
+    val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(selectedDate.time)
+    
+    val milkYield = MilkYield(
+        cattleId = currentCattleId,
+        date = dateStr,
+        morningYield = morning,
+        eveningYield = evening,
+        dailyTotal = morning + evening,
+        recordedAt = System.currentTimeMillis()
+    )
+    
+    viewModelScope.launch(Dispatchers.IO) {
+        try {
+            // Check if entry exists
+            val existingEntry = milkDao.getMilkYieldByDate(currentCattleId, dateStr)
+            
+            if (existingEntry != null) {
+                milkYield.id = existingEntry.id
+                milkDao.updateMilkYield(milkYield)
+                message = "Entry updated"
+            } else {
+                milkDao.insertMilkYield(milkYield)
+                message = "Entry saved"
+            }
+            
+            withContext(Dispatchers.Main) {
+                showToast("$message successfully!")
+                updateMonthlyAverage()
+                
+                // Trigger analytics refresh
+                milkViewModel.refreshYieldAnalytics(currentCattleId)
+            }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                showError("Failed to save: ${e.message}")
+            }
+        }
+    }
+}
+
+saveEntryBtn.setOnClickListener { saveMilkEntry() }
+```
+
+**Step 7: Delete Entry**
+```kotlin
+private fun deleteMilkEntry(entryId: Int) {
+    showConfirmDialog(
+        "Delete Entry?",
+        "Remove this milk record permanently?",
+        onYes = {
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    milkDao.deleteMilkYieldById(entryId)
+                    withContext(Dispatchers.Main) {
+                        showToast("Entry deleted")
+                        morningYieldInput.text?.clear()
+                        eveningYieldInput.text?.clear()
+                        deleteEntryBtn.visibility = View.GONE
+                        updateMonthlyAverage()
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        showError("Delete failed: ${e.message}")
+                    }
+                }
+            }
+        }
+    )
+}
+```
+
+**Step 8: Calculate Monthly Average**
+```kotlin
+private fun updateMonthlyAverage() {
+    val currentMonth = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+        .format(selectedDate.time)
+    
+    milkViewModel.getMonthlyYield(currentCattleId, currentMonth)
+        .observe(viewLifecycleOwner) { yieldList ->
+            val total = yieldList.sumOf { it.dailyTotal }
+            val avg = if (yieldList.isNotEmpty()) total / yieldList.size else 0.0
+            
+            monthlyAvgTv.text = "Monthly Avg: ${String.format("%.2f", avg)} L"
+        }
+}
+```
+
+---
+
+### SCREEN 5: YIELD GRAPH (ANALYTICS)
+
+**File Location:** `YieldGraphFragment.kt` / `AnalyticsFragment.kt`
+
+**UI Layout:**
+```
+┌─────────────────────────────────────┐
+│  ANALYTICS - TAG-001 (Bessie)       │ (Header)
+│─────────────────────────────────────│
+│  TIME PERIOD: [30 Days▼] [90 Days]  │
+│─────────────────────────────────────│
+│                                     │
+│            YIELD TREND GRAPH        │
+│    ┌───────────────────────────┐   │
+│  45│                          ╱│   │
+│    │                     ╱───╱ │   │
+│  35│                ╱──╱      │   │ Y-axis: Liters
+│    │            ╱──╱         │   │
+│  25│    ╱────╱              │   │
+│    │  ╱╱                    │   │
+│  15│                        │   │
+│    │                        │   │
+│   5│________________________│   │
+│    └───────────────────────────┘   │
+│    01Dec 05Dec 10Dec 15Dec 20Dec    │ X-axis: Date
+│                                     │
+│ Legend: —— Daily ▪▪ 7-day Avg       │
+│─────────────────────────────────────│
+│  SUMMARY STATISTICS                 │
+│  ┌──────────────┬──────────────┐   │
+│  │ Highest:     │ 38.5L        │   │
+│  │ (on 12-Dec)  │              │   │
+│  ├──────────────┼──────────────┤   │
+│  │ Lowest:      │ 22.3L        │   │
+│  │ (on 05-Dec)  │              │   │
+│  ├──────────────┼──────────────┤   │
+│  │ Monthly Avg: │ 31.8L        │   │
+│  │ (Dec 2024)   │              │   │
+│  ├──────────────┼──────────────┤   │
+│  │ Total:       │ 954L         │   │
+│  │ (30 days)    │              │   │
+│  ├──────────────┼──────────────┤   │
+│  │ Trend:       │ ↗ +5.2%      │   │
+│  │ (vs prev)    │              │   │
+│  └──────────────┴──────────────┘   │
+│─────────────────────────────────────│
+│  [↙ EXPORT PDF]  [SHARE REPORT]     │
+│─────────────────────────────────────│
+│ [HOME] [MILK] [HEALTH] [SETTINGS]   │ (Bottom Nav)
+└─────────────────────────────────────┘
+```
+
+**SOP: Analytics & Graphing**
+
+**Step 1: Load Analytics Data**
+```kotlin
+override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    // Get cattle_id from arguments
+    val cattleId = arguments?.getString("cattle_id") ?: return
+    currentCattleId = cattleId
+    
+    // Load cattle details for header
+    cattleViewModel.getCattleById(cattleId).observe(viewLifecycleOwner) { cattle ->
+        headerTv.text = "ANALYTICS - ${cattle.earTagId} (${cattle.name})"
+    }
+    
+    // Setup time period selector
+    setupTimePeriodSelector()
+    
+    // Load and display graph
+    loadYieldAnalytics(cattleId, "30_DAYS")
+}
+
+private fun setupTimePeriodSelector() {
+    val timePeriods = listOf("7 Days", "30 Days", "90 Days", "6 Months", "1 Year")
+    val spinner = timePeriodSpinner
+    
+    val adapter = ArrayAdapter(requireContext(), 
+        android.R.layout.simple_spinner_dropdown_item, timePeriods)
+    spinner.adapter = adapter
+    spinner.setSelection(1) // Default: 30 Days
+    
+    spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(p0: AdapterView<*>?, p1: View?, position: Int, p3: Long) {
+            val period = timePeriods[position]
+            loadYieldAnalytics(currentCattleId, period)
+        }
+        override fun onNothingSelected(p0: AdapterView<*>?) {}
+    }
+}
+```
+
+**Step 2: Fetch Yield Data from Room**
+```kotlin
+private fun loadYieldAnalytics(cattleId: String, timePeriod: String) {
+    val startDate = calculateStartDate(timePeriod)
+    
+    milkViewModel.getYieldDataByDateRange(cattleId, startDate, getCurrentDate())
+        .observe(viewLifecycleOwner) { yieldList ->
+            if (yieldList.isEmpty()) {
+                showEmptyState("No data for selected period")
+                return@observe
+            }
+            
+            // Process data
+            val graphData = processYieldData(yieldList)
+            
+            // Display graph
+            displayLineChart(graphData)
+            
+            // Display statistics
+            displayStatistics(yieldList)
+        }
+}
+
+private fun calculateStartDate(timePeriod: String): String {
+    val calendar = Calendar.getInstance()
+    when (timePeriod) {
+        "7 Days" -> calendar.add(Calendar.DAY_OF_MONTH, -7)
+        "30 Days" -> calendar.add(Calendar.MONTH, -1)
+        "90 Days" -> calendar.add(Calendar.MONTH, -3)
+        "6 Months" -> calendar.add(Calendar.MONTH, -6)
+        "1 Year" -> calendar.add(Calendar.YEAR, -1)
+    }
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(calendar.time)
+}
+
+private fun getCurrentDate(): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(System.currentTimeMillis())
+}
+```
+
+**Step 3: Process Data for Graphing**
+```kotlin
+private fun processYieldData(yieldList: List<MilkYield>): GraphData {
+    val dateLabels = mutableListOf<String>()
+    val dailyYields = mutableListOf<Float>()
+    val sevenDayMovingAvg = mutableListOf<Float>()
+    
+    // Sort by date
+    val sortedData = yieldList.sortedBy { it.date }
+    
+    sortedData.forEachIndexed { index, yield ->
+        // Date labels (format as DD-MMM)
+        val label = SimpleDateFormat("dd-MMM", Locale.getDefault())
+            .format(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                .parse(yield.date) ?: Date())
+        dateLabels.add(label)
+        
+        // Daily yield
+        dailyYields.add(yield.dailyTotal.toFloat())
+        
+        // 7-day moving average
+        val startIdx = maxOf(0, index - 6)
+        val window = sortedData.subList(startIdx, index + 1)
+        val avg = window.map { it.dailyTotal }.average().toFloat()
+        sevenDayMovingAvg.add(avg)
+    }
+    
+    return GraphData(dateLabels, dailyYields, sevenDayMovingAvg)
+}
+
+data class GraphData(
+    val dateLabels: List<String>,
+    val dailyYields: List<Float>,
+    val sevenDayAverage: List<Float>
+)
+```
+
+**Step 4: Display Line Chart**
+```kotlin
+private fun displayLineChart(graphData: GraphData) {
+    val lineChart = binding.yieldLineChart
+    
+    // Create datasets
+    val dailyDataset = LineDataSet(
+        graphData.dailyYields.mapIndexed { idx, value -> 
+            Entry(idx.toFloat(), value)
+        },
+        "Daily Yield"
+    ).apply {
+        color = Color.parseColor("#2196F3") // Blue
+        lineWidth = 2f
+        setCircleColor(Color.parseColor("#2196F3"))
+        setCircleRadius(4f)
+        valueTextSize = 10f
+        mode = LineDataSet.Mode.CUBIC_BEZIER
+        setDrawFilled(true)
+        fillColor = Color.parseColor("#2196F3")
+        fillAlpha = 30
+    }
+    
+    val avgDataset = LineDataSet(
+        graphData.sevenDayAverage.mapIndexed { idx, value -> 
+            Entry(idx.toFloat(), value)
+        },
+        "7-Day Avg"
+    ).apply {
+        color = Color.parseColor("#4CAF50") // Green
+        lineWidth = 2f
+        enableDashedLine(10f, 5f, 0f)
+        setCircleColor(Color.parseColor("#4CAF50"))
+        setCircleRadius(3f)
+        valueTextSize = 10f
+    }
+    
+    // Combine datasets
+    val lineData = LineData(dailyDataset, avgDataset)
+    
+    // Configure chart
+    lineChart.apply {
+        data = lineData
+        
+        // X-axis (dates)
+        xAxis.apply {
+            valueFormatter = IndexAxisValueFormatter(graphData.dateLabels)
+            granularity = 1f
+            setDrawGridLines(false)
+        }
+        
+        // Y-axis (liters)
+        axisLeft.apply {
+            axisMinimum = 0f
+            setDrawGridLines(true)
+        }
+        axisRight.apply {
+            isEnabled = false
+        }
+        
+        // Legend
+        legend.apply {
+            isEnabled = true
+            location = Legend.LegendLocation.ABOVE_CHART_LEFT
+        }
+        
+        // Animation
+        animateX(1000)
+        
+        // Refresh
+        notifyDataSetChanged()
+        invalidate()
+    }
+}
+```
+
+**Step 5: Display Statistics**
+```kotlin
+private fun displayStatistics(yieldList: List<MilkYield>) {
+    if (yieldList.isEmpty()) return
+    
+    // Calculate statistics
+    val yields = yieldList.map { it.dailyTotal }
+    
+    val highest = yields.maxOrNull() ?: 0.0
+    val highestDate = yieldList.find { it.dailyTotal == highest }?.date ?: ""
+    
+    val lowest = yields.minOrNull() ?: 0.0
+    val lowestDate = yieldList.find { it.dailyTotal == lowest }?.date ?: ""
+    
+    val average = yields.average()
+    val total = yields.sum()
+    
+    // Calculate trend (compare with previous period)
+    val previousYields = calculatePreviousPeriodYield(yieldList)
+    val trendPercent = if (previousYields > 0) {
+        ((average - previousYields) / previousYields) * 100
+    } else {
+        0.0
+    }
+    
+    // Display in cards
+    highestValueTv.text = String.format("%.1f L", highest)
+    highestDateTv.text = "(on $highestDate)"
+    
+    lowestValueTv.text = String.format("%.1f L", lowest)
+    lowestDateTv.text = "(on $lowestDate)"
+    
+    monthlyAvgValueTv.text = String.format("%.1f L", average)
+    totalValueTv.text = String.format("%.0f L", total)
+    
+    val trendIcon = if (trendPercent >= 0) "↗" else "↘"
+    val trendColor = if (trendPercent >= 0) Color.GREEN else Color.RED
+    trendValueTv.apply {
+        text = "$trendIcon ${String.format("%.1f", trendPercent)}%"
+        setTextColor(trendColor)
+    }
+}
+
+private fun calculatePreviousPeriodYield(currentData: List<MilkYield>): Double {
+    if (currentData.isEmpty()) return 0.0
+    
+    val oldestDate = currentData.minByOrNull { it.date }?.date ?: return 0.0
+    val periodDays = currentData.size
+    
+    val startDate = Calendar.getInstance().apply {
+        time = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(oldestDate) ?: Date()
+        add(Calendar.DAY_OF_MONTH, -periodDays)
+    }
+    
+    val startDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .format(startDate.time)
+    
+    // This requires a database query
+    return 0.0 // Placeholder - implement database query
+}
+```
+
+**Step 6: Export & Share**
+```kotlin
+private fun setupExportButtons() {
+    exportPdfBtn.setOnClickListener {
+        exportAsPDF()
+    }
+    
+    shareReportBtn.setOnClickListener {
+        shareAnalyticsReport()
+    }
+}
+
+private fun exportAsPDF() {
+    val document = PdfDocument()
+    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+    val page = document.startPage(pageInfo)
+    
+    val canvas = page.canvas
+    
+    // Title
+    val paint = Paint().apply {
+        textSize = 24f
+        color = Color.BLACK
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    canvas.drawText("Milk Yield Analytics Report", 50f, 50f, paint)
+    
+    // Date range
+    paint.textSize = 12f
+    canvas.drawText("Report Generated: ${SimpleDateFormat("dd-MMM-yyyy", Locale.getDefault()).format(Date())}", 
+        50f, 80f, paint)
+    
+    // TODO: Add graph, statistics, etc.
+    
+    document.finishPage(page)
+    
+    // Save to file
+    val fileName = "DairyReport_${System.currentTimeMillis()}.pdf"
+    val filePath = File(requireContext().getExternalFilesDir(null), fileName)
+    
+    try {
+        document.writeTo(FileOutputStream(filePath))
+        document.close()
+        showToast("PDF saved: ${filePath.absolutePath}")
+    } catch (e: IOException) {
+        showError("PDF export failed: ${e.message}")
+    }
+}
+
+private fun shareAnalyticsReport() {
+    val report = buildReportText()
+    
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, report)
+        putExtra(Intent.EXTRA_SUBJECT, "Dairy Analytics Report")
+    }
+    
+    startActivity(Intent.createChooser(shareIntent, "Share Report"))
+}
+
+private fun buildReportText(): String {
+    // Build text summary of analytics
+    return """
+        Dairy Analytics Report
+        ─────────────────────
+        Cattle: $currentCattleId
+        Report Date: ${SimpleDateFormat("dd-MMM-yyyy", Locale.getDefault()).format(Date())}
+        
+        Highest Yield: ...
+        Lowest Yield: ...
+        Average: ...
+        
+        [Additional details]
+    """.trimIndent()
+}
+```
+
+---
+
+## DATA MANAGEMENT PROCEDURES
+
+### Database Schema (Room)
+
+```kotlin
+// Cattle Table
+@Entity(tableName = "cattle")
+data class Cattle(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "ear_tag_id") val earTagId: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "age") val age: Double,
+    @ColumnInfo(name = "breed") val breed: String,
+    @ColumnInfo(name = "photo_url") val photoUrl: String = "",
+    @ColumnInfo(name = "purchase_price") val purchasePrice: Double = 0.0,
+    @ColumnInfo(name = "purchase_date") val purchaseDate: Long = 0,
+    @ColumnInfo(name = "created_date") val createdDate: Long,
+    @ColumnInfo(name = "status") val status: String = "ACTIVE" // ACTIVE, SOLD, DEAD
+)
+
+// Milk Yield Table
+@Entity(tableName = "milk_yield")
+data class MilkYield(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "cattle_id") val cattleId: String,
+    @ColumnInfo(name = "date") val date: String, // yyyy-MM-dd format
+    @ColumnInfo(name = "morning_yield") val morningYield: Double,
+    @ColumnInfo(name = "evening_yield") val eveningYield: Double,
+    @ColumnInfo(name = "daily_total") val dailyTotal: Double,
+    @ColumnInfo(name = "recorded_at") val recordedAt: Long
+)
+
+// Health & Vaccination Table
+@Entity(tableName = "health")
+data class Health(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "cattle_id") val cattleId: String,
+    @ColumnInfo(name = "vaccination_date") val vaccinationDate: Long,
+    @ColumnInfo(name = "vaccine_type") val vaccineType: String,
+    @ColumnInfo(name = "next_due_date") val nextDueDate: Long,
+    @ColumnInfo(name = "veterinarian") val veterinarian: String = "",
+    @ColumnInfo(name = "notes") val notes: String = ""
+)
+
+// Alerts Table
+@Entity(tableName = "alerts")
+data class Alert(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "cattle_id") val cattleId: String,
+    @ColumnInfo(name = "alert_type") val alertType: String, // VACCINATION, HEALTH, LOW_YIELD
+    @ColumnInfo(name = "alert_date") val alertDate: Long,
+    @ColumnInfo(name = "message") val message: String,
+    @ColumnInfo(name = "status") val status: String = "ACTIVE" // ACTIVE, RESOLVED, DISMISSED
+)
+
+// User Table
+@Entity(tableName = "users")
+data class User(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "username") val username: String,
+    @ColumnInfo(name = "email") val email: String = "",
+    @ColumnInfo(name = "password_hash") val passwordHash: String,
+    @ColumnInfo(name = "created_date") val createdDate: Long,
+    @ColumnInfo(name = "last_login") val lastLogin: Long = 0
+)
+```
+
+### Data Backup & Sync
+
+**Automatic Backup (Every 24 hours):**
+```kotlin
+// Schedule periodic backup
+val backupRequest = PeriodicWorkRequestBuilder<BackupWorker>(
+    24, TimeUnit.HOURS
+).build()
+
+WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+    "backup_work",
+    ExistingPeriodicWorkPolicy.KEEP,
+    backupRequest
+)
+
+// BackupWorker implementation
+class BackupWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            val dbFile = applicationContext.getDatabasePath("dairy_db")
+            val backupDir = File(
+                applicationContext.getExternalFilesDir(null),
+                "backups"
+            )
+            backupDir.mkdirs()
+            
+            val backupFile = File(
+                backupDir,
+                "backup_${System.currentTimeMillis()}.db"
+            )
+            
+            dbFile.copyTo(backupFile, overwrite = true)
+            
+            Log.d("BackupWorker", "Backup successful: ${backupFile.absolutePath}")
+            Result.success()
+        } catch (e: Exception) {
+            Log.e("BackupWorker", "Backup failed", e)
+            Result.retry()
+        }
+    }
+}
+```
+
+---
+
+## ALERT & NOTIFICATION SYSTEM
+
+### Vaccination Alert Logic
+
+**Trigger Rules:**
+```
+IF (TODAY == next_due_date) THEN
+    Show: CRITICAL notification
+    Color: RED
+    Priority: URGENT
+    Action: Quick link to mark as completed
+    
+ELSE IF (TODAY >= next_due_date - 7 days) AND (TODAY < next_due_date) THEN
+    Show: WARNING notification
+    Color: YELLOW
+    Priority: HIGH
+    Message: "Due in X days"
+    
+ELSE IF (TODAY > next_due_date) THEN
+    Show: OVERDUE notification
+    Color: RED
+    Priority: URGENT
+    Message: "OVERDUE since X days"
+```
+
+**Implementation:**
+```kotlin
+class VaccinationAlertWorker(context: Context, params: WorkerParameters) : 
+    CoroutineWorker(context, params) {
+    
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            val healthDao = DairyDatabase.getInstance(applicationContext).healthDao()
+            val alertDao = DairyDatabase.getInstance(applicationContext).alertDao()
+            
+            // Get all cattle with upcoming vaccinations
+            val allHealth = healthDao.getAllHealthRecords()
+            
+            val today = Calendar.getInstance()
+            
+            allHealth.forEach { health ->
+                val nextDueCalendar = Calendar.getInstance().apply {
+                    timeInMillis = health.nextDueDate
+                }
+                
+                val daysDifference = calculateDaysDifference(today, nextDueCalendar)
+                
+                when {
+                    daysDifference == 0 -> {
+                        // Vaccination due today
+                        createAlert(alertDao, health.cattleId, "VACCINATION",
+                            "Vaccination due TODAY: ${health.vaccineType}")
+                        sendNotification(
+                            health.cattleId,
+                            "Vaccination Due",
+                            "Vaccinate ${health.cattleId} today!",
+                            importance = NotificationManager.IMPORTANCE_HIGH
+                        )
+                    }
+                    daysDifference in 1..7 -> {
+                        // Due soon
+                        createAlert(alertDao, health.cattleId, "VACCINATION",
+                            "Vaccination due in $daysDifference days: ${health.vaccineType}")
+                        sendNotification(
+                            health.cattleId,
+                            "Vaccination Due Soon",
+                            "Due in $daysDifference days",
+                            importance = NotificationManager.IMPORTANCE_DEFAULT
+                        )
+                    }
+                    daysDifference < 0 -> {
+                        // Overdue
+                        createAlert(alertDao, health.cattleId, "VACCINATION",
+                            "Vaccination OVERDUE since ${abs(daysDifference)} days!")
+                        sendNotification(
+                            health.cattleId,
+                            "⚠️ Vaccination Overdue",
+                            "Overdue since ${abs(daysDifference)} days!",
+                            importance = NotificationManager.IMPORTANCE_MAX
+                        )
+                    }
+                }
+            }
+            
+            Result.success()
+        } catch (e: Exception) {
+            Log.e("VaccinationAlertWorker", "Error", e)
+            Result.retry()
+        }
+    }
+    
+    private suspend fun createAlert(
+        alertDao: AlertDao,
+        cattleId: String,
+        type: String,
+        message: String
+    ) {
+        // Check if alert already exists
+        val existingAlert = alertDao.getAlertByCattleAndType(cattleId, type)
+        
+        if (existingAlert == null) {
+            val alert = Alert(
+                cattleId = cattleId,
+                alertType = type,
+                alertDate = System.currentTimeMillis(),
+                message = message,
+                status = "ACTIVE"
+            )
+            alertDao.insertAlert(alert)
+        }
+    }
+    
+    private fun sendNotification(
+        cattleId: String,
+        title: String,
+        message: String,
+        importance: Int
+    ) {
+        val context = applicationContext
+        val notificationManager = NotificationManagerCompat.from(context)
+        
+        // Create channel
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "vaccination_alerts",
+                "Vaccination Alerts",
+                importance
+            )
+            notificationManager.createNotificationChannel(channel)
+        }
+        
+        // Build notification
+        val notification = NotificationCompat.Builder(context, "vaccination_alerts")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context, 0,
+                    Intent(context, DashboardActivity::class.java).apply {
+                        putExtra("cattle_id", cattleId)
+                        putExtra("navigate_to", "health")
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+            .build()
+        
+        notificationManager.notify(cattleId.hashCode(), notification)
+    }
+    
+    private fun calculateDaysDifference(
+        from: Calendar,
+        to: Calendar
+    ): Int {
+        val fromDate = LocalDate.of(
+            from.get(Calendar.YEAR),
+            from.get(Calendar.MONTH) + 1,
+            from.get(Calendar.DAY_OF_MONTH)
+        )
+        val toDate = LocalDate.of(
+            to.get(Calendar.YEAR),
+            to.get(Calendar.MONTH) + 1,
+            to.get(Calendar.DAY_OF_MONTH)
+        )
+        return Days.daysBetween(fromDate, toDate).days
+    }
+}
+```
+
+**Schedule Alert Check:**
+```kotlin
+fun scheduleVaccinationAlerts(context: Context) {
+    val alertRequest = PeriodicWorkRequestBuilder<VaccinationAlertWorker>(
+        1, TimeUnit.DAYS
+    )
+    .setInitialDelay(6, TimeUnit.HOURS) // Start at 6 AM
+    .build()
+    
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        "vaccination_alerts",
+        ExistingPeriodicWorkPolicy.KEEP,
+        alertRequest
+    )
+}
+```
+
+### Low Yield Alert
+
+**Trigger:**
+```
+IF (TODAY'S YIELD < AVERAGE - 25%) THEN
+    Send warning notification
+    Status: Cow might be sick or stressed
+```
+
+---
+
+## TROUBLESHOOTING GUIDE
+
+### Issue: App Crashes on Login
+
+**Cause 1: Database Initialization Error**
+```
+Solution:
+1. Clear app data: Settings > Apps > Dairy Manager > Clear Storage
+2. Reinstall app
+3. Check logcat for errors:
+   adb logcat | grep "dairy_app"
+```
+
+**Cause 2: SharedPreferences Corruption**
+```
+Solution:
+1. App will auto-repair on next startup
+2. If persists: Uninstall and reinstall
+```
+
+### Issue: Cattle Photo Not Showing
+
+**Cause: File Permission Denied**
+```
+Solution:
+1. Go to Settings > Apps > Dairy Manager > Permissions
+2. Enable "Files and Media" permission
+3. Or use in-app permission request
+```
+
+### Issue: Milk Data Not Saving
+
+**Cause: Room Database Lock**
+```
+Solution:
+1. Force close app
+2. Clear app cache
+3. Check database file exists at:
+   /data/data/com.dairyapp/databases/dairy_db
+   
+Debug:
+   adb shell
+   sqlite3 /data/data/com.dairyapp/databases/dairy_db
+   SELECT * FROM milk_yield;
+```
+
+### Issue: Graphs Not Displaying
+
+**Cause: MPAndroidChart Library Issue**
+```
+Solution:
+1. Update dependency in build.gradle
+2. Clear build cache: ./gradlew cleanBuildCache
+3. Rebuild project
+```
+
+---
+
+## MAINTENANCE & UPDATES
+
+### Weekly Maintenance Checklist
+
+```
+□ Check for database corruption
+□ Verify backup completion
+□ Monitor app crash logs
+□ Check permission issues
+□ Test on various Android versions
+□ Validate chart rendering
+□ Ensure notification delivery
+```
+
+### Monthly Updates
+
+**v1.1 Changes:**
+- [ ] Add herd summary report
+- [ ] Implement health history timeline
+- [ ] Add weather correlation (optional)
+- [ ] Multi-language support (Hindi, local languages)
+
+### Deployment Checklist
+
+```
+Pre-Release:
+□ Run full test suite
+□ Test on physical devices (API 24-31)
+□ Verify database migrations
+□ Test backup/restore
+□ Load testing (1000+ cattle records)
+□ Battery drain testing
+□ Network robustness (offline mode)
+
+Release:
+□ Update version code
+□ Generate signed APK
+□ Upload to Play Store
+□ Create release notes
+□ Notify users
+```
+
+---
+
+This SOP document provides complete operational guidelines for the Dairy Management App. Developers and farmers should refer to relevant sections for implementation and usage instructions.
